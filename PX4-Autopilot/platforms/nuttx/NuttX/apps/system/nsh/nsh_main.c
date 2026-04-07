@@ -39,7 +39,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define nshprogress(c) arm_lowputc((char)(c))
+#  define nshprogress(c) /* DISABLED - Clean console experience */
 #else
 #  define nshprogress(c)
 #endif

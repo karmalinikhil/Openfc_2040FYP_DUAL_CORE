@@ -37,7 +37,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define nshprogress(c) arm_lowputc(c) /* Direct UART output for reliability */
+#  define nshprogress(c) /* DISABLED - Clean console experience */
 
 static bool nsh_rp2040_fd_usable_input(int fd)
 {
@@ -54,7 +54,7 @@ static bool nsh_rp2040_fd_usable_input(int fd)
   return true;
 }
 #else
-#  define nshprogress(c) dprintf(1, "%c", c) /* ENABLED for command debugging */
+#  define nshprogress(c) /* DISABLED - Clean console experience */
 #endif
 
 #ifdef CONFIG_NSH_CLE
@@ -201,7 +201,7 @@ int nsh_session(FAR struct console_stdio_s *pstate,
     }
   else
     {
-      nshprogress('H');
+      /* nshprogress('H'); - DISABLED for clean console */
     }
 
   if (login)
