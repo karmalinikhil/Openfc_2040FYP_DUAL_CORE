@@ -32,7 +32,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define nshsprogress(c) arm_lowputc((char)(c))
+#  define nshsprogress(c) // Disabled for clean output
 #else
 #  define nshsprogress(c)
 #endif
@@ -227,6 +227,8 @@ int nsh_session(FAR struct console_stdio_s *pstate,
 
       /* Parse process the command */
 
+      nshsprogress('P');  /* Processing command line */
+      
       nsh_parse(vtbl, pstate->cn_line);
     }
 

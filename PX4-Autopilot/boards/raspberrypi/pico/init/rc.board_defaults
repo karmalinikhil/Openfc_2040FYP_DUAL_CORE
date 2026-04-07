@@ -26,8 +26,8 @@ usleep 50000
 #   LPE_EN=1  -> local_position_estimator start (after sensors)
 #   EKF2_EN=0 -> ekf2 NOT started
 param set ATT_EN 1
-param set LPE_EN 1
-param set EKF2_EN 0
+param set LPE_EN 0
+param set EKF2_EN 1
 
 # =============================================================================
 # IMU / SENSOR RATES

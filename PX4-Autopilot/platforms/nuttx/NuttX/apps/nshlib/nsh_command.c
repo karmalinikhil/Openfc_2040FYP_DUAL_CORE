@@ -40,7 +40,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define cmdprogress(c) arm_lowputc((char)(c))
+#  define cmdprogress(c) // Disabled for clean output
 #else
 #  define cmdprogress(c)
 #endif
@@ -1037,6 +1037,8 @@ int nsh_command(FAR struct nsh_vtbl_s *vtbl, int argc, char *argv[])
   nsh_cmd_t              handler = cmd_unrecognized;
   int                    ret;
 
+  cmdprogress('D');  /* DISPATCH: Entering nsh_command */
+
   /* The form of argv is:
    *
    * argv[0]:      The command name.  This is argv[0] when the arguments
@@ -1046,13 +1048,20 @@ int nsh_command(FAR struct nsh_vtbl_s *vtbl, int argc, char *argv[])
    */
 
   cmd = argv[0];
+  cmdprogress('A');  /* DISPATCH: Got command name */
 
   /* See if the command is one that we understand */
 
+  cmdprogress('L');  /* DISPATCH: Starting lookup loop */
+  
   for (cmdmap = g_cmdmap; cmdmap->cmd; cmdmap++)
     {
+      cmdprogress('C');  /* DISPATCH: Checking command in loop */
+      
       if (strcmp(cmdmap->cmd, cmd) == 0)
         {
+          cmdprogress('M');  /* DISPATCH: Match found */
+          
           /* Check if a valid number of arguments was provided.  We
            * do this simple, imperfect checking here so that it does
            * not have to be performed in each command.
@@ -1061,14 +1070,14 @@ int nsh_command(FAR struct nsh_vtbl_s *vtbl, int argc, char *argv[])
           if (argc < cmdmap->minargs)
             {
               /* Fewer than the minimum number were provided */
-
+              cmdprogress('E');  /* DISPATCH: Too few args */
               nsh_error(vtbl, g_fmtargrequired, cmd);
               return ERROR;
             }
           else if (argc > cmdmap->maxargs)
             {
               /* More than the maximum number were provided */
-
+              cmdprogress('T');  /* DISPATCH: Too many args */
               nsh_error(vtbl, g_fmttoomanyargs, cmd);
               return ERROR;
             }
@@ -1078,13 +1087,18 @@ int nsh_command(FAR struct nsh_vtbl_s *vtbl, int argc, char *argv[])
                * not mean they are right).
                */
 
+              cmdprogress('H');  /* DISPATCH: Handler assigned */
               handler = cmdmap->handler;
               break;
             }
         }
     }
 
+  cmdprogress('X');  /* DISPATCH: About to call handler */
+  
   ret = handler(vtbl, argc, argv);
+  
+  cmdprogress('Y');  /* DISPATCH: Handler returned */
   return ret;
 }
 

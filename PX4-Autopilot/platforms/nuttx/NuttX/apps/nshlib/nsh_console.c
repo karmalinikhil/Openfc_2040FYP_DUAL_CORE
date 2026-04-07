@@ -193,12 +193,17 @@ static ssize_t nsh_consolewrite(FAR struct nsh_vtbl_s *vtbl,
  *
  ****************************************************************************/
 
+extern void arm_lowputc(char ch);
+#define console_output_marker(c) arm_lowputc(c)
+
 static int nsh_consoleoutput(FAR struct nsh_vtbl_s *vtbl,
                              FAR const char *fmt, ...)
 {
   FAR struct console_stdio_s *pstate = (FAR struct console_stdio_s *)vtbl;
   va_list ap;
   int ret;
+
+  console_output_marker('T'); /* Output start marker */
 
   /* The stream is open in a lazy fashion.  This is done because the file
    * descriptor may be opened on a different task than the stream.  The
@@ -207,12 +212,15 @@ static int nsh_consoleoutput(FAR struct nsh_vtbl_s *vtbl,
 
   if (nsh_openifnotopen(pstate) != 0)
     {
+      console_output_marker('A'); /* Open failed */
       return ERROR;
     }
 
+  console_output_marker('R'); /* About to write output */
   va_start(ap, fmt);
   ret = vfprintf(pstate->cn_outstream, fmt, ap);
   va_end(ap);
+  console_output_marker('I'); /* Output complete */
 
   return ret;
 }
@@ -436,11 +444,13 @@ static void nsh_consoleexit(FAR struct nsh_vtbl_s *vtbl, int exitstatus)
  * Name: nsh_newconsole
  ****************************************************************************/
 
-FAR struct console_stdio_s *nsh_newconsole(bool isctty)
+FAR struct console_stdio_s * __attribute__((noinline)) nsh_newconsole(bool isctty)
 {
+  arm_lowputc('#'); /* START NEWCONSOLE */
   FAR struct console_stdio_s *pstate =
     (FAR struct console_stdio_s *)zalloc(sizeof(struct console_stdio_s));
 
+  arm_lowputc('%'); /* AFTER ZALLOC */
   if (pstate)
     {
       /* Initialize the call table */
@@ -448,6 +458,7 @@ FAR struct console_stdio_s *nsh_newconsole(bool isctty)
 #ifndef CONFIG_NSH_DISABLEBG
       pstate->cn_vtbl.clone       = nsh_consoleclone;
 #endif
+      arm_lowputc('V'); /* AFTER VTBL SETUP */
       pstate->cn_vtbl.release     = nsh_consolerelease;
       pstate->cn_vtbl.write       = nsh_consolewrite;
       pstate->cn_vtbl.output      = nsh_consoleoutput;
@@ -462,6 +473,7 @@ FAR struct console_stdio_s *nsh_newconsole(bool isctty)
       pstate->cn_vtbl.np.np_flags = NSH_NP_SET_OPTIONS_INIT;
 #endif
 
+      arm_lowputc('S'); /* BEFORE STREAM SETUP */
 #ifdef CONFIG_FILE_STREAM
       pstate->cn_vtbl.redirect    = nsh_consoleredirect;
       pstate->cn_vtbl.undirect    = nsh_consoleundirect;
@@ -469,14 +481,23 @@ FAR struct console_stdio_s *nsh_newconsole(bool isctty)
       /* Initialize the error stream */
 
       pstate->cn_errfd            = ERRFD(pstate);
+      arm_lowputc('E'); /* AFTER ERRFD */
       pstate->cn_errstream        = ERRSTREAM(pstate);
+      arm_lowputc('R'); /* AFTER ERRSTREAM */
 
       /* Initialize the output stream */
 
       pstate->cn_outfd            = OUTFD(pstate);
+      arm_lowputc('O'); /* AFTER OUTFD */ 
       pstate->cn_outstream        = OUTSTREAM(pstate);
+      arm_lowputc('T'); /* AFTER OUTSTREAM */
 #endif
     }
 
+  /* SMP memory barrier before function return */
+  __asm__ volatile("dmb sy" ::: "memory");
+  arm_lowputc('!'); /* NEWCONSOLE ABOUT TO RETURN */
+  arm_lowputc('D'); /* After DMB barrier */
+  
   return pstate;
 }

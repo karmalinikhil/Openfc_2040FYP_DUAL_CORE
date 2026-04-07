@@ -24,6 +24,19 @@
 
 #include <nuttx/config.h>
 
+#if defined(CONFIG_ARCH_CHIP_RP2040) && defined(CONFIG_SMP)
+#include <nuttx/spinlock.h>
+
+/* Global spinlock for RP2040 SMP process operations */
+static volatile spinlock_t rp2040_proc_lock = SP_UNLOCKED;
+
+#define RP2040_PROC_LOCK() spin_lock(&rp2040_proc_lock)
+#define RP2040_PROC_UNLOCK() spin_unlock(&rp2040_proc_lock)
+#else
+#define RP2040_PROC_LOCK()
+#define RP2040_PROC_UNLOCK()
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -568,6 +581,7 @@ int cmd_exec(FAR struct nsh_vtbl_s *vtbl, int argc, FAR char **argv)
 #ifndef CONFIG_NSH_DISABLE_PS
 int cmd_ps(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 {
+  RP2040_PROC_LOCK();  /* Protect process operations in SMP */
   nsh_output(vtbl, "%5s ", "PID");
   nsh_output(vtbl, "%5s ", "GROUP");
 
@@ -596,8 +610,10 @@ int cmd_ps(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 #endif
   nsh_output(vtbl, "%s\n", "COMMAND");
 
-  return nsh_foreach_direntry(vtbl, "ps", CONFIG_NSH_PROC_MOUNTPOINT,
-                              ps_callback, NULL);
+  int ret = nsh_foreach_direntry(vtbl, "ps", CONFIG_NSH_PROC_MOUNTPOINT,
+                                 ps_callback, NULL);
+  RP2040_PROC_UNLOCK();  /* Release process lock */
+  return ret;
 }
 #endif
 

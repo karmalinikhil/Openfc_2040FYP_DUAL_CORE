@@ -24,6 +24,17 @@
 
 #include <nuttx/config.h>
 
+#if defined(CONFIG_ARCH_CHIP_RP2040) && defined(CONFIG_SMP)
+#include <nuttx/irq.h>
+
+/* Force RP2040 SMP filesystem operations to disable interrupts */
+#define RP2040_FS_LOCK() up_irq_save()
+#define RP2040_FS_UNLOCK(flags) up_irq_restore(flags)
+#else
+#define RP2040_FS_LOCK() 0
+#define RP2040_FS_UNLOCK(flags)
+#endif
+
 #include <sys/types.h>
 #include <inttypes.h>
 #include <stdint.h>
@@ -75,7 +86,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define fscmdprogress(c) arm_lowputc((char)(c))
+#  define fscmdprogress(c) // Disabled for clean output
 #else
 #  define fscmdprogress(c)
 #endif
@@ -1076,8 +1087,10 @@ errout_with_nomemory:
 #ifndef CONFIG_NSH_DISABLE_LS
 int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 {
-  nsh_output(vtbl, "MARKER_NSH_LS_COMMAND_START\n");
-
+  /* TEST: Print a marker to see if our code is running */
+  nsh_output(vtbl, "[LS_START]");
+  
+  irqstate_t flags = RP2040_FS_LOCK();  /* Disable interrupts for SMP */
   struct stat st;
   FAR const char *relpath;
   unsigned int lsflags = 0;
@@ -1145,12 +1158,17 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 
   /* Get the fullpath to the directory */
 
+  /* LS DEBUG: Use existing diagnostic marker system */
+  nsh_output(vtbl, "LS_MARKER_1");
+  
   fullpath = nsh_getfullpath(vtbl, relpath);
   if (fullpath == NULL)
     {
       nsh_error(vtbl, g_fmtcmdoutofmemory, argv[0]);
       return ERROR;
     }
+
+  nsh_output(vtbl, "LS_MARKER_2");
 
   /* Trim any trailing '/' characters */
 
@@ -1171,8 +1189,10 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
    */
 
   nsh_output(vtbl, "%s:\n", fullpath);
+  nsh_output(vtbl, "LS_MARKER_3");
   ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_handler,
                              (FAR void *)((uintptr_t)lsflags));
+  nsh_output(vtbl, "LS_MARKER_4");
 
   if (ret == OK)
     {
@@ -1295,6 +1315,7 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
     }
 
   nsh_freefullpath(fullpath);
+  RP2040_FS_UNLOCK(flags);  /* Restore interrupts */
   return ret;
 }
 #endif

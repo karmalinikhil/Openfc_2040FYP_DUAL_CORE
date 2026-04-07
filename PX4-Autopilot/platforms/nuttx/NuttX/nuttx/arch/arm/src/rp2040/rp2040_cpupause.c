@@ -29,6 +29,7 @@
 #include <debug.h>
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
 
 #include <nuttx/arch.h>
 #include <nuttx/spinlock.h>
@@ -352,10 +353,22 @@ int up_cpu_pause(int cpu)
 
   DEBUGASSERT(cpu != up_cpu_index());
 
-  /* Generate IRQ for CPU(cpu) */
-
-  while (!(getreg32(RP2040_SIO_FIFO_ST) & RP2040_SIO_FIFO_ST_RDY))
+  /* Generate IRQ for CPU(cpu) with timeout */
+  
+  int timeout_counter = 100000;  /* Prevent infinite hang */
+  while (!(getreg32(RP2040_SIO_FIFO_ST) & RP2040_SIO_FIFO_ST_RDY) && --timeout_counter > 0)
     ;
+  
+  if (timeout_counter <= 0)
+    {
+      /* FIFO timeout - clear and reset */
+      putreg32(0xFFFFFFFF, RP2040_SIO_FIFO_ST);  /* Clear FIFO errors */
+      rp2040_raw_putc('T');  /* Timeout marker */
+      spin_unlock(&g_cpu_paused[cpu]);
+      spin_unlock(&g_cpu_wait[cpu]);
+      return -ETIMEDOUT;
+    }
+  
   putreg32(0, RP2040_SIO_FIFO_WR);
 
   /* Wait for the other CPU to unlock g_cpu_paused meaning that

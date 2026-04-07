@@ -175,7 +175,36 @@ int main(int argc, FAR char *argv[])
   /* If the serial console front end is selected, run it on this thread */
 
   nshprogress('3');
-  ret = nsh_consolemain(argc, argv);
+  
+  /* INLINE BYPASS - Complete nsh_consolemain logic to avoid corrupted calls */
+  nshprogress('I'); /* Inline approach */
+  
+  /* Inline replacement for nsh_consolemain(argc, argv) */
+  {
+    nshprogress('Z'); /* Simulated function entry - what nsh_consolemain should do */
+    
+    /* Create console state directly */
+    void *pstate = nsh_newconsole(true);
+    nshprogress('N'); /* After newconsole - this should have happened in nsh_consolemain */
+    
+    if (pstate != NULL)
+      {
+        nshprogress('6'); /* Console created successfully */
+        
+        /* Start NSH session directly - the missing piece! */
+        ret = nsh_session(pstate, true, argc, argv);
+        nshprogress('8'); /* Session complete */
+        
+        /* Simple cleanup - just return */
+        nshprogress('C'); /* Cleanup done */
+      }
+    else
+      {
+        nshprogress('E'); /* Console creation failed */
+        ret = ERROR;
+      }
+  }
+  
   nshprogress('4');
 
   /* nsh_consolemain() should not return.  So if we get here, something
@@ -187,4 +216,27 @@ int main(int argc, FAR char *argv[])
 #endif
 
   return exitval;
+}
+
+/****************************************************************************
+ * Stub function for external linker dependencies (mavlink, nshterm)
+ * This provides the nsh_consolemain symbol that external modules expect
+ * while the real logic is inlined above to bypass dual-core call corruption.
+ ****************************************************************************/
+
+int nsh_consolemain(int argc, FAR char *argv[])
+{
+  /* STUB - Real logic is inlined in nsh_main() above due to dual-core corruption */
+  
+  /* If somehow called directly, use same inline logic as above */
+  nshprogress('S'); /* Stub called marker */
+  
+  /* Create console and run session - same as inline above */
+  void *pstate = (void *)nsh_newconsole(true);
+  if (pstate != NULL)
+    {
+      return nsh_session(pstate, true, argc, argv);
+    }
+  
+  return ERROR;
 }

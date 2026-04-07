@@ -113,19 +113,25 @@ static inline uint32_t up_serialin(struct up_dev_s *priv, int offset);
 bool rp2040_uart_tryreceive(FAR struct uart_dev_s *dev, FAR char *ch);
 bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src);
 
+// Disable all UART debug output for clean console
+#define UART_DEBUG_DISABLED 1
+
 static inline void rp2040_diag_hex32(uintptr_t v)
 {
+#ifndef UART_DEBUG_DISABLED
   int i;
 
   for (i = 28; i >= 0; i -= 4)
     {
       uint32_t nibble = (v >> i) & 0x0f;
-      arm_lowputc((char)(nibble < 10 ? ('0' + nibble) : ('A' + nibble - 10)));
+      //arm_lowputc((char)(nibble < 10 ? ('0' + nibble) : ('A' + nibble - 10)));
     }
+#endif
 }
 
 static inline void rp2040_diag_dump_words(FAR const void *ptr, int nwords)
 {
+#ifndef UART_DEBUG_DISABLED
   FAR const uint32_t *p = (FAR const uint32_t *)ptr;
   int i;
 
@@ -133,11 +139,12 @@ static inline void rp2040_diag_dump_words(FAR const void *ptr, int nwords)
     {
       if (i > 0)
         {
-          arm_lowputc('.');
+          //arm_lowputc('.');
         }
 
       rp2040_diag_hex32((uintptr_t)p[i]);
     }
+#endif
 }
 #endif
 static const struct uart_ops_s g_uart_ops;
@@ -391,12 +398,12 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->ops = &g_uart_ops;
           if ((uart0_diag_bits & (1u << 5)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('O');
-              arm_lowputc('[');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('O');
+              //arm_lowputc('[');
               rp2040_diag_hex32(bad);
-              arm_lowputc(']');
+              //arm_lowputc(']');
               uart0_diag_bits |= (1u << 5);
             }
         }
@@ -409,12 +416,12 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->priv = &g_uart0priv;
           if ((uart0_diag_bits & (1u << 6)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('V');
-              arm_lowputc('[');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('V');
+              //arm_lowputc('[');
               rp2040_diag_hex32(bad);
-              arm_lowputc(']');
+              //arm_lowputc(']');
               uart0_diag_bits |= (1u << 6);
             }
         }
@@ -438,9 +445,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           g_uart0priv.stopbits2 = CONFIG_UART0_2STOP;
           if ((uart0_diag_bits & (1u << 11)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('B');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('B');
               uart0_diag_bits |= (1u << 11);
             }
         }
@@ -453,12 +460,12 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.buffer = g_uart0txbuffer;
           if ((uart0_diag_bits & (1u << 7)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('Q');
-              arm_lowputc('[');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('Q');
+              //arm_lowputc('[');
               rp2040_diag_hex32(bad);
-              arm_lowputc(']');
+              //arm_lowputc(']');
               uart0_diag_bits |= (1u << 7);
             }
         }
@@ -470,9 +477,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.size = CONFIG_UART0_TXBUFSIZE;
           if ((uart0_diag_bits & (1u << 8)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('q');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('q');
               uart0_diag_bits |= (1u << 8);
             }
         }
@@ -498,9 +505,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           g_uart0port_post2 = RP2040_UART_CANARY_POST;
           if ((uart0_diag_bits & (1u << 0)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('C');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('C');
               uart0_diag_bits |= (1u << 0);
             }
         }
@@ -513,12 +520,12 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.buffer = g_uart0rxguard.data;
           if ((uart0_diag_bits & (1u << 1)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('P');
-              arm_lowputc('[');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('P');
+              //arm_lowputc('[');
               rp2040_diag_hex32(bad);
-              arm_lowputc(']');
+              //arm_lowputc(']');
               uart0_diag_bits |= (1u << 1);
             }
         }
@@ -530,9 +537,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.size = CONFIG_UART0_RXBUFSIZE;
           if ((uart0_diag_bits & (1u << 2)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('S');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('S');
               uart0_diag_bits |= (1u << 2);
             }
         }
@@ -544,9 +551,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.head = 0;
           if ((uart0_diag_bits & (1u << 3)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('H');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('H');
               uart0_diag_bits |= (1u << 3);
             }
         }
@@ -558,9 +565,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.tail = 0;
           if ((uart0_diag_bits & (1u << 4)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('T');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('T');
               uart0_diag_bits |= (1u << 4);
             }
         }
@@ -572,9 +579,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.head = 0;
           if ((uart0_diag_bits & (1u << 9)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('U');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('U');
               uart0_diag_bits |= (1u << 9);
             }
         }
@@ -586,9 +593,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.tail = 0;
           if ((uart0_diag_bits & (1u << 10)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('u');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('u');
               uart0_diag_bits |= (1u << 10);
             }
         }
@@ -597,18 +604,18 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
         {
           if ((uart0_diag_bits & (1u << 12)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('D');
-              arm_lowputc('{');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('D');
+              //arm_lowputc('{');
               rp2040_diag_dump_words(dev, 12);
-              arm_lowputc('}');
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('E');
-              arm_lowputc('{');
+              //arm_lowputc('}');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('E');
+              //arm_lowputc('{');
               rp2040_diag_dump_words(&g_uart0priv, 6);
-              arm_lowputc('}');
+              //arm_lowputc('}');
               uart0_diag_bits |= (1u << 12);
             }
 
@@ -666,9 +673,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->ops = &g_uart_ops;
           if ((uart1_diag_bits & (1u << 5)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('o');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('o');
               uart1_diag_bits |= (1u << 5);
             }
         }
@@ -680,9 +687,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->priv = &g_uart1priv;
           if ((uart1_diag_bits & (1u << 6)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('v');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('v');
               uart1_diag_bits |= (1u << 6);
             }
         }
@@ -706,9 +713,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           g_uart1priv.stopbits2 = CONFIG_UART1_2STOP;
           if ((uart1_diag_bits & (1u << 11)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('b');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('b');
               uart1_diag_bits |= (1u << 11);
             }
         }
@@ -720,9 +727,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.buffer = g_uart1txbuffer;
           if ((uart1_diag_bits & (1u << 7)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('w');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('w');
               uart1_diag_bits |= (1u << 7);
             }
         }
@@ -734,9 +741,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.size = CONFIG_UART1_TXBUFSIZE;
           if ((uart1_diag_bits & (1u << 8)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('W');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('W');
               uart1_diag_bits |= (1u << 8);
             }
         }
@@ -762,9 +769,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           g_uart1port_post2 = RP2040_UART_CANARY_POST;
           if ((uart1_diag_bits & (1u << 0)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('c');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('c');
               uart1_diag_bits |= (1u << 0);
             }
         }
@@ -776,9 +783,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.buffer = g_uart1rxguard.data;
           if ((uart1_diag_bits & (1u << 1)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('p');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('p');
               uart1_diag_bits |= (1u << 1);
             }
         }
@@ -790,9 +797,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.size = CONFIG_UART1_RXBUFSIZE;
           if ((uart1_diag_bits & (1u << 2)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('s');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('s');
               uart1_diag_bits |= (1u << 2);
             }
         }
@@ -804,9 +811,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.head = 0;
           if ((uart1_diag_bits & (1u << 3)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('h');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('h');
               uart1_diag_bits |= (1u << 3);
             }
         }
@@ -818,9 +825,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->recv.tail = 0;
           if ((uart1_diag_bits & (1u << 4)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('t');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('t');
               uart1_diag_bits |= (1u << 4);
             }
         }
@@ -832,9 +839,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.head = 0;
           if ((uart1_diag_bits & (1u << 9)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('m');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('m');
               uart1_diag_bits |= (1u << 9);
             }
         }
@@ -846,9 +853,9 @@ bool rp2040_uart_diag_repair(FAR struct uart_dev_s *dev, char src)
           dev->xmit.tail = 0;
           if ((uart1_diag_bits & (1u << 10)) == 0)
             {
-              arm_lowputc('!');
-              arm_lowputc(src);
-              arm_lowputc('M');
+              //arm_lowputc('!');
+              //arm_lowputc(src);
+              //arm_lowputc('M');
               uart1_diag_bits |= (1u << 10);
             }
         }
@@ -1251,7 +1258,7 @@ static int up_interrupt(int irq, void *context, void *arg)
 
       status = up_serialin(priv, RP2040_UART_UARTMIS_OFFSET);
 #ifdef CONFIG_ARCH_CHIP_RP2040
-      arm_lowputc('m');
+      //arm_lowputc('m');
 #endif
       if (status == 0)
         {
@@ -1278,11 +1285,11 @@ static int up_interrupt(int irq, void *context, void *arg)
       if (status & (RP2040_UART_UARTICR_RXIC | RP2040_UART_UARTICR_RTIC))
         {
 #ifdef CONFIG_ARCH_CHIP_RP2040
-          arm_lowputc('r');
+          //arm_lowputc('r');
 #endif
           uart_recvchars(dev);
 #ifdef CONFIG_ARCH_CHIP_RP2040
-          arm_lowputc('R');
+          //arm_lowputc('R');
 #endif
         }
 
@@ -1522,8 +1529,8 @@ static void up_rxint(struct uart_dev_s *dev, bool enable)
 #ifdef CONFIG_ARCH_CHIP_RP2040
   if (!enable)
     {
-      arm_lowputc('R');
-      arm_lowputc('X');
+      //arm_lowputc('R');
+      //arm_lowputc('X');
     }
 #endif
 
@@ -1533,12 +1540,12 @@ static void up_rxint(struct uart_dev_s *dev, bool enable)
 #ifndef CONFIG_SUPPRESS_SERIAL_INTS
       priv->ier |= (RP2040_UART_UARTIMSC_RXIM | RP2040_UART_UARTIMSC_RTIM);
 #else
-      arm_lowputc('-');  /* Suppressed (no RX ints!) */
+      //arm_lowputc('-');  /* Suppressed (no RX ints!) */
 #endif
     }
   else
     {
-      arm_lowputc('d');  /* Disabling RX ints */
+      //arm_lowputc('d');  /* Disabling RX ints */
       priv->ier &= ~(RP2040_UART_UARTIMSC_RXIM | RP2040_UART_UARTIMSC_RTIM);
     }
 
@@ -1548,7 +1555,7 @@ static void up_rxint(struct uart_dev_s *dev, bool enable)
 #ifdef CONFIG_ARCH_CHIP_RP2040
   if (!enable)
     {
-      arm_lowputc(')');
+      //arm_lowputc(')');
     }
 #endif
 }
@@ -1729,10 +1736,10 @@ int up_putc(int ch)
     {
       /* Add CR */
 
-      arm_lowputc('\r');
+      //arm_lowputc('\r');
     }
 
-  arm_lowputc(ch);
+  //arm_lowputc(ch);
 #ifdef HAVE_CONSOLE
   up_restoreuartint(priv, ier);
 #endif
@@ -1759,10 +1766,10 @@ int up_putc(int ch)
     {
       /* Add CR */
 
-      arm_lowputc('\r');
+      //arm_lowputc('\r');
     }
 
-  arm_lowputc(ch);
+  //arm_lowputc(ch);
 #endif
   return ch;
 }

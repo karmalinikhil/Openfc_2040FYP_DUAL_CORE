@@ -39,7 +39,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define parseprogress(c) arm_lowputc((char)(c))
+#  define parseprogress(c) // Disabled for clean output
 #else
 #  define parseprogress(c)
 #endif
@@ -491,6 +491,8 @@ static int nsh_execute(FAR struct nsh_vtbl_s *vtbl,
                        int argc, FAR char *argv[],
                        FAR const char *redirfile, int oflags)
 {
+  parseprogress('C');  /* Execute entry */
+  
 #if defined(CONFIG_FILE_STREAM) || !defined(CONFIG_NSH_DISABLEBG)
   int fd = -1;
 #endif
@@ -745,7 +747,11 @@ static int nsh_execute(FAR struct nsh_vtbl_s *vtbl,
        *  0 (OK)     if the command was successful
        */
 
+      parseprogress('D');  /* About to dispatch command */
+      
       ret = nsh_command(vtbl, argc, argv);
+      
+      parseprogress('E');  /* Command dispatch returned */
 
 #ifdef CONFIG_FILE_STREAM
       /* Restore the original output.  Undirect will close the redirection
@@ -2388,7 +2394,7 @@ exit:
 
 static int nsh_parse_command(FAR struct nsh_vtbl_s *vtbl, FAR char *cmdline)
 {
-  parseprogress('C');  /* Command parse entry */
+  parseprogress('B');  /* Command parse entry */
   NSH_MEMLIST_TYPE memlist;
   FAR char *argv[MAX_ARGV_ENTRIES];
   FAR char *saveptr;

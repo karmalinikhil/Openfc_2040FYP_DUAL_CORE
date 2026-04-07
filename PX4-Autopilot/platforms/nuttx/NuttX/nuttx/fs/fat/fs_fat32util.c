@@ -353,7 +353,18 @@ void fat_putuint32(FAR uint8_t *ptr, uint32_t value32)
 
 int fat_semtake(struct fat_mountpt_s *fs)
 {
+#ifdef CONFIG_ARCH_CHIP_RP2040
+  /* RP2040 dual-core: Use interruptible wait to prevent hard hangs */
+  int ret = nxsem_wait(&fs->fs_sem);
+  if (ret >= 0)
+    {
+      /* Memory barrier to ensure cache coherency after semaphore acquire */
+      __asm__ __volatile__ ("dsb sy" ::: "memory");
+    }
+  return ret;
+#else
   return nxsem_wait_uninterruptible(&fs->fs_sem);
+#endif
 }
 
 /****************************************************************************
@@ -362,6 +373,10 @@ int fat_semtake(struct fat_mountpt_s *fs)
 
 void fat_semgive(struct fat_mountpt_s *fs)
 {
+#ifdef CONFIG_ARCH_CHIP_RP2040
+  /* Memory barrier to ensure cache coherency before semaphore release */
+  __asm__ __volatile__ ("dsb sy" ::: "memory");
+#endif
   nxsem_post(&fs->fs_sem);
 }
 

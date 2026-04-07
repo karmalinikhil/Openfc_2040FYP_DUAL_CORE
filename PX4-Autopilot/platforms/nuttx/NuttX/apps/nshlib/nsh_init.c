@@ -33,7 +33,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define nshiprogress(c) arm_lowputc((char)(c))
+#  define nshiprogress(c) // Disabled for clean output
 #else
 #  define nshiprogress(c)
 #endif

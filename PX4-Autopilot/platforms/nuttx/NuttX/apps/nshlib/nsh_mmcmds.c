@@ -24,6 +24,19 @@
 
 #include <nuttx/config.h>
 
+#if defined(CONFIG_ARCH_CHIP_RP2040) && defined(CONFIG_SMP)
+#include <nuttx/spinlock.h>
+
+/* Global spinlock for RP2040 SMP memory operations */
+static volatile spinlock_t rp2040_mem_lock = SP_UNLOCKED;
+
+#define RP2040_MEM_LOCK() spin_lock(&rp2040_mem_lock)
+#define RP2040_MEM_UNLOCK() spin_unlock(&rp2040_mem_lock)
+#else
+#define RP2040_MEM_LOCK()
+#define RP2040_MEM_UNLOCK()
+#endif
+
 #include "nsh.h"
 #include "nsh_console.h"
 
@@ -39,7 +52,10 @@
 
 int cmd_free(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 {
-  return nsh_catfile(vtbl, argv[0], CONFIG_NSH_PROC_MOUNTPOINT "/meminfo");
+  RP2040_MEM_LOCK();  /* Protect memory info access in SMP */
+  int ret = nsh_catfile(vtbl, argv[0], CONFIG_NSH_PROC_MOUNTPOINT "/meminfo");
+  RP2040_MEM_UNLOCK();  /* Release memory lock */
+  return ret;
 }
 
 #endif /* !CONFIG_NSH_DISABLE_FREE && NSH_HAVE_CATFILE */

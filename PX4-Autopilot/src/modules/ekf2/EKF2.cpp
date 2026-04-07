@@ -216,6 +216,7 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 	_param_ekf2_abl_tau(_params->acc_bias_learn_tc),
 	_param_ekf2_gyr_b_lim(_params->gyro_bias_lim)
 {
+	dprintf(1, "EB");  // EKF2 constructor completed
 	AdvertiseTopics();
 }
 
@@ -2749,6 +2750,7 @@ int EKF2::custom_command(int argc, char *argv[])
 
 int EKF2::task_spawn(int argc, char *argv[])
 {
+	dprintf(1, "E5");  // EKF2 task_spawn entry
 	bool success = false;
 	bool replay_mode = false;
 
@@ -2905,12 +2907,18 @@ int EKF2::task_spawn(int argc, char *argv[])
 
 	{
 		// otherwise launch regular
+		dprintf(1, "E6");  // EKF2 regular launch path
+		// Temporarily use standard work queue for testing
 		EKF2 *ekf2_inst = new EKF2(false, px4::wq_configurations::INS0, replay_mode);
 
 		if (ekf2_inst) {
+			dprintf(1, "E8");  // EKF2 object created successfully
 			_objects[0].store(ekf2_inst);
 			ekf2_inst->ScheduleNow();
+			dprintf(1, "E9");  // EKF2 scheduled
 			success = true;
+		} else {
+			dprintf(1, "EA");  // EKF2 object creation failed
 		}
 	}
 
@@ -2952,11 +2960,15 @@ timestamps from the sensor topics.
 
 extern "C" __EXPORT int ekf2_main(int argc, char *argv[])
 {
+	// Add marker for ekf2 command entry
+	dprintf(1, "E1");  // EKF2 main entry
+	
 	if (argc <= 1 || strcmp(argv[1], "-h") == 0) {
 		return EKF2::print_usage();
 	}
 
 	if (strcmp(argv[1], "start") == 0) {
+		dprintf(1, "E2");  // EKF2 start command
 		int ret = 0;
 		EKF2::lock_module();
 
@@ -2964,6 +2976,9 @@ extern "C" __EXPORT int ekf2_main(int argc, char *argv[])
 
 		if (ret < 0) {
 			PX4_ERR("start failed (%i)", ret);
+			dprintf(1, "E3");  // EKF2 start failed
+		} else {
+			dprintf(1, "E4");  // EKF2 start succeeded
 		}
 
 		EKF2::unlock_module();
