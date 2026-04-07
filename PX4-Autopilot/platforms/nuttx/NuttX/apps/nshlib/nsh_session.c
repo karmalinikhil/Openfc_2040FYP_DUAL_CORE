@@ -525,18 +525,13 @@ int nsh_session(FAR struct console_stdio_s *pstate,
       nshprogress('P');  /* Before nsh_parse call */
       
 #ifdef CONFIG_ARCH_CHIP_RP2040
-      /* DUAL-CORE COMMAND BYPASS: Skip problematic nsh_parse, just show success */
-      nshprogress('B'); /* Command bypass */
+      /* **DEBUGGING REAL COMMAND EXECUTION**: Find exact hang location in nsh_parse */
+      nshprogress('S'); /* Real command execution with debug */
       
-      /* Output simple response using dual-core safe method */
-      arm_lowputc('\r');
-      arm_lowputc('\n');
-      arm_lowputc('O');
-      arm_lowputc('K');
-      arm_lowputc('\r');
-      arm_lowputc('\n');
+      /* Execute with debugging to identify hang point */
+      nsh_parse(vtbl, pstate->cn_line);
       
-      nshprogress('b'); /* Command bypass complete */
+      nshprogress('s'); /* Real command execution complete - should not reach here if hanging */
 #else
       nsh_parse(vtbl, pstate->cn_line);
 #endif
