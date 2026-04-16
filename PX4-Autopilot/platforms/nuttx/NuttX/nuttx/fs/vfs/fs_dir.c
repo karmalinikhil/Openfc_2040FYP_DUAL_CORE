@@ -33,6 +33,13 @@
 
 #include "inode/inode.h"
 
+#ifdef CONFIG_ARCH_CHIP_RP2040
+extern void arm_lowputc(char ch);
+#  define dirprogress(c) arm_lowputc((char)(c))
+#else
+#  define dirprogress(c)
+#endif
+
 /****************************************************************************
  * Private Types
  ****************************************************************************/
@@ -113,6 +120,8 @@ static int open_mountpoint(FAR struct inode *inode, FAR const char *relpath,
 {
   int ret;
 
+  dirprogress('m');
+
   /* The inode itself as the 'root' of mounted volume. The actually
    * directory is at relpath into the mounted filesystem.
    *
@@ -125,9 +134,12 @@ static int open_mountpoint(FAR struct inode *inode, FAR const char *relpath,
       return -ENOSYS;
     }
 
+  dirprogress('n');
   ret = inode->u.i_mops->opendir(inode, relpath, dir);
+  dirprogress('N');
   if (ret >= 0)
     {
+      dirprogress('M');
       (*dir)->fd_root = inode;
     }
 
@@ -156,16 +168,25 @@ static int open_pseudodir(FAR struct inode *inode,
 {
   FAR struct fs_pseudodir_s *pdir;
 
+  dirprogress('p');
+
   pdir = kmm_zalloc(sizeof(*pdir));
   if (pdir == NULL)
     {
+      dirprogress('P');
       return -ENOMEM;
     }
 
   *dir              = &pdir->dir;
   pdir->dir.fd_root = inode;          /* Save the inode where we start */
   pdir->next        = inode->i_child; /* This next node for readdir */
+  if (pdir->next == NULL)
+    {
+      dirprogress('K');
+    }
+  dirprogress('q');
   inode_addref(inode->i_child);
+  dirprogress('Q');
   return 0;
 }
 
@@ -303,6 +324,7 @@ static int read_pseudodir(FAR struct fs_dirent_s *dir,
 
   if (pdir->next == NULL)
     {
+      dirprogress('k');
       /* End of file and error conditions are not distinguishable with
        * readdir. Here we return -ENOENT to signal the end of the directory.
        */
@@ -371,10 +393,27 @@ static int read_pseudodir(FAR struct fs_dirent_s *dir,
     }
 
   /* Now get the inode to visit next time that readdir() is called */
+#ifdef CONFIG_ARCH_CHIP_RP2040
+  /* RP2040 SMP workaround: avoid blocking inode lock in hot readdir path.
+   * Use lockless peer traversal with bounded refcount updates to preserve
+   * shell liveness.
+   */
 
-  /* DEBUG: Add marker to verify this code path executes */
-  up_puts("MARKER_FS_DIR_READ_START");
+  prev       = pdir->next;
+  pdir->next = prev->i_peer;
 
+  if (pdir->next != NULL)
+    {
+      pdir->next->i_crefs++;
+    }
+
+  if (prev != NULL && prev->i_crefs > 0)
+    {
+      prev->i_crefs--;
+    }
+
+  __asm__ __volatile__ ("dsb sy" ::: "memory");
+#else
   inode_semtake();
 
   prev       = pdir->next;
@@ -382,37 +421,16 @@ static int read_pseudodir(FAR struct fs_dirent_s *dir,
 
   if (pdir->next != NULL)
     {
-      /* Increment the reference count on this next node */
-      up_puts("MARKER_FS_DIR_INCREMENT_REFS");
-
       pdir->next->i_crefs++;
-      
-      /* Memory barrier for dual-core visibility (RP2040 has no cache coherency) */
-      __asm__ __volatile__ ("dsb sy" ::: "memory");
-    }
-
-  /* Release the previous node WHILE still holding the semaphore
-   * to prevent other cores from modifying it between semgive and release
-   */
-  if (prev != NULL)
-    {
-      up_puts("MARKER_FS_DIR_DECREMENT_REFS");
-      /* Decrement directly since we already hold the semaphore */
-      if (prev->i_crefs > 0)
-        {
-          prev->i_crefs--;
-          
-          /* Memory barrier for dual-core visibility */
-          __asm__ __volatile__ ("dsb sy" ::: "memory");
-        }
     }
 
   inode_semgive();
-  
-  /* Memory barrier after semaphore release to ensure visibility */
-  __asm__ __volatile__ ("dsb sy" ::: "memory");
 
-  up_puts("MARKER_FS_DIR_READ_END");
+  if (prev != NULL)
+    {
+      inode_release(prev);
+    }
+#endif
 
   return 0;
 }
@@ -420,8 +438,6 @@ static int read_pseudodir(FAR struct fs_dirent_s *dir,
 static int dir_open(FAR struct file *filep)
 {
   FAR struct fs_dirent_s *dir = filep->f_priv;
-  
-  up_puts("MARKER_DIR_OPEN_CALLED");
 
   return dir_allocate(filep, dir->fd_path);
 }
@@ -483,9 +499,15 @@ static int dir_close(FAR struct file *filep)
 static ssize_t dir_read(FAR struct file *filep, FAR char *buffer,
                         size_t buflen)
 {
-  FAR struct fs_dirent_s *dir = filep->f_priv;
+  return dir_readentry(filep, buffer, buflen);
+}
+
+ssize_t dir_readentry(FAR struct file *filep, FAR char *buffer,
+                      size_t buflen)
+{
+  FAR struct fs_dirent_s *dir;
 #ifndef CONFIG_DISABLE_MOUNTPOINT
-  FAR struct inode *inode = dir->fd_root;
+  FAR struct inode *inode;
 #endif
   int ret;
 
@@ -495,6 +517,21 @@ static ssize_t dir_read(FAR struct file *filep, FAR char *buffer,
     {
       return -EINVAL;
     }
+
+  if (filep == NULL || filep->f_priv == NULL)
+    {
+      return -ENOTDIR;
+    }
+
+  dir = filep->f_priv;
+
+#ifndef CONFIG_DISABLE_MOUNTPOINT
+  inode = dir->fd_root;
+  if (inode == NULL)
+    {
+      return -ENOTDIR;
+    }
+#endif
 
   /* The way we handle the readdir depends on the type of inode
    * that we are dealing with.
@@ -602,11 +639,14 @@ int dir_allocate(FAR struct file *filep, FAR const char *relpath)
   FAR struct inode *inode = filep->f_inode;
   int ret;
 
+  dirprogress('d');
+
   /* Is this a node in the pseudo filesystem? Or a mountpoint? */
 
 #ifndef CONFIG_DISABLE_MOUNTPOINT
   if (INODE_IS_MOUNTPT(inode))
     {
+      dirprogress('D');
       /* Open the directory at the relative path */
 
       ret = open_mountpoint(inode, relpath, &dir);
@@ -618,6 +658,7 @@ int dir_allocate(FAR struct file *filep, FAR const char *relpath)
   else
 #endif
     {
+      dirprogress('R');
       ret = open_pseudodir(inode, &dir);
       if (ret < 0)
         {

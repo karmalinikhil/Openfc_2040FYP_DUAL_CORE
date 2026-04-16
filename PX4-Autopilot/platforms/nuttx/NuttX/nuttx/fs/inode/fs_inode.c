@@ -30,6 +30,8 @@
 #include <nuttx/fs/fs.h>
 #include <nuttx/mutex.h>
 
+#include "sched/sched.h"
+
 #include "inode/inode.h"
 
 /****************************************************************************
@@ -47,6 +49,8 @@
 /* Use a simple semaphore instead of recursive mutex for RP2040 SMP stability */
 #ifdef CONFIG_ARCH_CHIP_RP2040
 static sem_t g_inode_sem = SEM_INITIALIZER(1);
+static pid_t g_inode_holder = INVALID_PROCESS_ID;
+static uint16_t g_inode_count;
 #else
 static rmutex_t g_inode_lock = NXRMUTEX_INITIALIZER;
 #endif
@@ -82,8 +86,27 @@ void inode_initialize(void)
 int inode_semtake(void)
 {
 #ifdef CONFIG_ARCH_CHIP_RP2040
-  /* RP2040: Use simple semaphore to avoid recursive mutex SMP issues */
-  return nxsem_wait(&g_inode_sem);
+  /* RP2040: Keep semaphore backend but emulate recursive ownership to avoid
+   * self-deadlock when inode locking is nested in one task context.
+   */
+
+  pid_t me = this_task()->pid;
+
+  if (g_inode_holder == me && g_inode_count > 0)
+    {
+      g_inode_count++;
+      return OK;
+    }
+
+  int ret = nxsem_wait(&g_inode_sem);
+  if (ret < 0)
+    {
+      return ret;
+    }
+
+  g_inode_holder = me;
+  g_inode_count  = 1;
+  return OK;
 #else
   up_puts("MARKER_INODE_SEMTAKE_START");
   
@@ -117,8 +140,23 @@ int inode_semtake(void)
 int inode_semtrytake(void)
 {
 #ifdef CONFIG_ARCH_CHIP_RP2040
-  /* RP2040: Use simple semaphore to avoid recursive mutex SMP issues */
-  return nxsem_trywait(&g_inode_sem);
+  pid_t me = this_task()->pid;
+
+  if (g_inode_holder == me && g_inode_count > 0)
+    {
+      g_inode_count++;
+      return OK;
+    }
+
+  int ret = nxsem_trywait(&g_inode_sem);
+  if (ret < 0)
+    {
+      return ret;
+    }
+
+  g_inode_holder = me;
+  g_inode_count  = 1;
+  return OK;
 #else
   return nxrmutex_trylock(&g_inode_lock);
 #endif
@@ -135,8 +173,15 @@ int inode_semtrytake(void)
 void inode_semgive(void)
 {
 #ifdef CONFIG_ARCH_CHIP_RP2040
-  /* RP2040: Use simple semaphore to avoid recursive mutex SMP issues */
-  nxsem_post(&g_inode_sem);
+  if (g_inode_holder == this_task()->pid && g_inode_count > 0)
+    {
+      g_inode_count--;
+      if (g_inode_count == 0)
+        {
+          g_inode_holder = INVALID_PROCESS_ID;
+          nxsem_post(&g_inode_sem);
+        }
+    }
 #else
   up_puts("MARKER_INODE_SEMGIVE_START");
   DEBUGVERIFY(nxrmutex_unlock(&g_inode_lock));

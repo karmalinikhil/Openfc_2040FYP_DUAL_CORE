@@ -40,7 +40,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define cmdprogress(c) // Disabled for clean output
+#  define cmdprogress(c) arm_lowputc(c)
 #else
 #  define cmdprogress(c)
 #endif
@@ -1052,12 +1052,8 @@ int nsh_command(FAR struct nsh_vtbl_s *vtbl, int argc, char *argv[])
 
   /* See if the command is one that we understand */
 
-  cmdprogress('L');  /* DISPATCH: Starting lookup loop */
-  
   for (cmdmap = g_cmdmap; cmdmap->cmd; cmdmap++)
     {
-      cmdprogress('C');  /* DISPATCH: Checking command in loop */
-      
       if (strcmp(cmdmap->cmd, cmd) == 0)
         {
           cmdprogress('M');  /* DISPATCH: Match found */

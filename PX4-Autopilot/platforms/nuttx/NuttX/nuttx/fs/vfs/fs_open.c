@@ -95,7 +95,7 @@ static int file_vopen(FAR struct file *filep, FAR const char *path,
 
   SETUP_SEARCH(&desc, path, false);
 
-  if (track_console_open && (oflags & O_NONBLOCK) != 0)
+  if ((oflags & O_NONBLOCK) != 0)
     {
 #ifdef CONFIG_ARCH_CHIP_RP2040
       /* RP2040 late stdio recovery can stall inside inode_semtrytake()
@@ -122,6 +122,9 @@ static int file_vopen(FAR struct file *filep, FAR const char *path,
       else
 #endif
         {
+      bool lock_held = false;
+      bool lockless_lookup_done = false;
+
       ret = inode_semtrytake();
       if (ret < 0)
         {
@@ -138,6 +141,20 @@ static int file_vopen(FAR struct file *filep, FAR const char *path,
               if (ret >= 0)
                 {
                   desc.node->i_crefs++;
+                  lockless_lookup_done = true;
+                }
+            }
+          else if ((oflags & O_DIRECTORY) != 0)
+            {
+              /* RP2040: for non-blocking directory opens, permit the same
+               * lockless lookup fallback so opendir() can make progress.
+               */
+
+              ret = inode_search(&desc);
+              if (ret >= 0)
+                {
+                  desc.node->i_crefs++;
+                  lockless_lookup_done = true;
                 }
             }
           else
@@ -147,15 +164,22 @@ static int file_vopen(FAR struct file *filep, FAR const char *path,
           goto errout_with_search;
             }
         }
+      else
+        {
+          lock_held = true;
+        }
 
-      if (ret == OK)
+      if (ret == OK && !lockless_lookup_done)
         {
           ret = inode_search(&desc);
           if (ret >= 0)
             {
               desc.node->i_crefs++;
             }
+        }
 
+      if (lock_held)
+        {
           inode_semgive();
         }
         }

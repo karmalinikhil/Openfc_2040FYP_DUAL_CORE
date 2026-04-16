@@ -51,6 +51,23 @@ void inode_release(FAR struct inode *node)
 
   if (node)
     {
+#ifdef CONFIG_ARCH_CHIP_RP2040
+      /* RP2040 SMP bring-up: avoid indefinite inode lock waits in close/
+       * closedir paths. Keep liveness by doing a direct ref decrement.
+       */
+
+      if (node->i_crefs)
+        {
+          node->i_crefs--;
+          __asm__ __volatile__ ("dsb sy" ::: "memory");
+        }
+
+      if (node->i_crefs <= 0 && (node->i_flags & FSNODEFLAG_DELETED) != 0)
+        {
+          DEBUGASSERT(node->i_peer == NULL);
+          inode_free(node);
+        }
+#else
       /* Decrement the references of the inode */
 
       do
@@ -94,5 +111,6 @@ void inode_release(FAR struct inode *node)
         {
           inode_semgive();
         }
+#endif
     }
 }

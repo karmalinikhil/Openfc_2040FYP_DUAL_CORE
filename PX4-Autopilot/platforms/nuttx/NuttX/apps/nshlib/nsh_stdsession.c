@@ -46,6 +46,10 @@ extern void arm_lowputc(char ch);
 #include "nsh.h"
 #include "nsh_console.h"
 
+#ifdef CONFIG_ARCH_CHIP_RP2040
+#  include "nuttx/arch.h"  /* For arm_lowputc */
+#endif
+
 /****************************************************************************
  * Public Functions
  ****************************************************************************/
@@ -96,7 +100,16 @@ int nsh_session(FAR struct console_stdio_s *pstate,
 
       /* Present a greeting and possibly a Message of the Day (MOTD) */
 
+#ifdef CONFIG_ARCH_CHIP_RP2040
+      /* **DUAL-CORE SAFE GREETING**: Use arm_lowputc instead of printf */
+      const char *greeting = "\nNuttShell (NSH)\n";
+      for (int i = 0; greeting[i] != '\0'; i++) 
+      {
+          arm_lowputc(greeting[i]);
+      }
+#else
       printf("%s", g_nshgreeting);
+#endif
 
 #ifdef CONFIG_NSH_MOTD
 # ifdef CONFIG_NSH_PLATFORM_MOTD

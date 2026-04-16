@@ -27,6 +27,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <sched.h>
 #include <assert.h>
 #include <errno.h>
@@ -34,6 +35,13 @@
 #include <nuttx/cancelpt.h>
 
 #include "inode/inode.h"
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+extern void arm_lowputc(char ch);
+#  define readprogress(c) arm_lowputc((char)(c))
+#else
+#  define readprogress(c)
+#endif
 
 /****************************************************************************
  * Public Functions
@@ -73,6 +81,10 @@ ssize_t file_read(FAR struct file *filep, FAR void *buf, size_t nbytes)
 
   if ((filep->f_oflags & O_RDOK) == 0)
     {
+      if (nbytes >= sizeof(struct dirent))
+        {
+          readprogress('a');
+        }
       /* No.. File is not read-able */
 
       ret = -EACCES;
@@ -84,6 +96,10 @@ ssize_t file_read(FAR struct file *filep, FAR void *buf, size_t nbytes)
 
   else if (inode != NULL && inode->u.i_ops && inode->u.i_ops->read)
     {
+      if (nbytes >= sizeof(struct dirent))
+        {
+          readprogress('b');
+        }
       /* Yes.. then let it perform the read.  NOTE that for the case of the
        * mountpoint, we depend on the read methods being identical in
        * signature and position in the operations vtable.
@@ -92,6 +108,61 @@ ssize_t file_read(FAR struct file *filep, FAR void *buf, size_t nbytes)
       ret = (int)inode->u.i_ops->read(filep,
                                      (FAR char *)buf,
                                      (size_t)nbytes);
+    }
+  else if (nbytes >= sizeof(struct dirent) && filep->f_priv != NULL)
+    {
+      /* Directory-stream fallback for RP2040 bring-up: if the descriptor
+       * has lost direct inode read ops, attempt a dir-layer read via the
+       * stored directory context in f_priv.
+       */
+
+      ret = dir_readentry(filep, (FAR char *)buf, nbytes);
+      if (ret != -ENOTDIR)
+        {
+          if (nbytes >= sizeof(struct dirent))
+            {
+              readprogress('m');
+            }
+        }
+      else
+        {
+          if (nbytes >= sizeof(struct dirent))
+            {
+              readprogress('c');
+            }
+        }
+    }
+#ifndef CONFIG_DISABLE_MOUNTPOINT
+  else if (inode != NULL &&
+           INODE_IS_MOUNTPT(inode) &&
+           inode->u.i_mops != NULL &&
+           inode->u.i_mops->readdir != NULL &&
+           filep->f_priv != NULL &&
+           nbytes >= sizeof(struct dirent))
+    {
+      FAR struct dirent *entry = (FAR struct dirent *)buf;
+
+      readprogress('m');
+
+      /* Fallback path: if an O_DIRECTORY descriptor still points to
+       * a mountpoint inode, dispatch directory reads via readdir().
+       */
+
+      ret = inode->u.i_mops->readdir(inode,
+                                     (FAR struct fs_dirent_s *)filep->f_priv,
+                                     entry);
+      if (ret >= 0)
+        {
+          ret = sizeof(struct dirent);
+        }
+    }
+#endif
+  else
+    {
+      if (nbytes >= sizeof(struct dirent))
+        {
+          readprogress('c');
+        }
     }
 
   /* Return the number of bytes read (or possibly an error code) */
@@ -125,6 +196,11 @@ ssize_t nx_read(int fd, FAR void *buf, size_t nbytes)
   FAR struct file *filep;
   ssize_t ret;
 
+  if (nbytes >= sizeof(struct dirent))
+    {
+      readprogress('d');
+    }
+
   /* First, get the file structure.  Note that on failure,
    * fs_getfilep() will return the errno.
    */
@@ -132,8 +208,34 @@ ssize_t nx_read(int fd, FAR void *buf, size_t nbytes)
   ret = (ssize_t)fs_getfilep(fd, &filep);
   if (ret < 0)
     {
+      if (nbytes >= sizeof(struct dirent))
+        {
+          readprogress('e');
+        }
       return ret;
     }
+
+  if (nbytes >= sizeof(struct dirent))
+    {
+      readprogress('f');
+    }
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+  /* Directory fast path: for dirent-sized reads, prefer direct dir-layer
+   * dispatch. This avoids fragile descriptor state observed in file_read()
+   * during RP2040 SMP bring-up.
+   */
+
+  if (nbytes >= sizeof(struct dirent))
+    {
+      ret = dir_readentry(filep, (FAR char *)buf, nbytes);
+      if (ret != -ENOTDIR)
+        {
+          readprogress('R');
+          return ret;
+        }
+    }
+#endif
 
   /* Then let file_read do all of the work. */
 

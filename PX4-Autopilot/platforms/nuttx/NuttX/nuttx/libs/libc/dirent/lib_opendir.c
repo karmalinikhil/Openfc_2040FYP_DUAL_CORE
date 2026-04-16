@@ -26,8 +26,16 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "libc.h"
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+extern void arm_lowputc(char ch);
+#  define opdirprogress(c) arm_lowputc((char)(c))
+#else
+#  define opdirprogress(c)
+#endif
 
 /****************************************************************************
  * Private Functions
@@ -68,20 +76,58 @@ FAR DIR *opendir(FAR const char *path)
   FAR DIR *dir;
   int fd;
 
+  opdirprogress('u');
+
   dir = lib_malloc(sizeof(*dir));
   if (dir == NULL)
     {
+      opdirprogress('U');
       set_errno(ENOMEM);
       return NULL;
     }
 
+  fd = -1;
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+  for (int tries = 0; tries < 2000; tries++)
+    {
+      if (tries == 0)
+        {
+          opdirprogress('v');
+        }
+
+      fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK);
+      if (fd >= 0)
+        {
+          opdirprogress('x');
+          /* RP2040 SMP workaround: skip post-open fcntl normalization for
+           * directory descriptors. This step can stall after successful
+           * open() in current bring-up state.
+           */
+
+          break;
+        }
+
+      if (errno != EAGAIN && errno != EINTR)
+        {
+          opdirprogress('W');
+          break;
+        }
+
+      usleep(1000);
+    }
+#else
   fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+#endif
+
   if (fd < 0)
     {
+      opdirprogress('w');
       lib_free(dir);
       return NULL;
     }
 
+  opdirprogress('X');
   dir->fd = fd;
   return dir;
 }

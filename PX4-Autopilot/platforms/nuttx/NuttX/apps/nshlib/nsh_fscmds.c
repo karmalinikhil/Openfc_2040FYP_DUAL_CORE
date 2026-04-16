@@ -24,17 +24,6 @@
 
 #include <nuttx/config.h>
 
-#if defined(CONFIG_ARCH_CHIP_RP2040) && defined(CONFIG_SMP)
-#include <nuttx/irq.h>
-
-/* Force RP2040 SMP filesystem operations to disable interrupts */
-#define RP2040_FS_LOCK() up_irq_save()
-#define RP2040_FS_UNLOCK(flags) up_irq_restore(flags)
-#else
-#define RP2040_FS_LOCK() 0
-#define RP2040_FS_UNLOCK(flags)
-#endif
-
 #include <sys/types.h>
 #include <inttypes.h>
 #include <stdint.h>
@@ -86,7 +75,20 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#  define fscmdprogress(c) // Disabled for clean output
+#  define fscmdprogress(c) arm_lowputc(c)
+
+static void fscmd_uart_puts(FAR const char *s)
+{
+  if (s == NULL)
+    {
+      return;
+    }
+
+  while (*s != '\0')
+    {
+      arm_lowputc(*s++);
+    }
+}
 #else
 #  define fscmdprogress(c)
 #endif
@@ -269,6 +271,30 @@ static int ls_handler(FAR struct nsh_vtbl_s *vtbl, FAR const char *dirpath,
     }
 
   /* Then provide the filename that is common to normal and verbose output */
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+  if (entryp != NULL)
+    {
+      fscmd_uart_puts(" ");
+      fscmd_uart_puts(entryp->d_name);
+
+      if (DIRENT_ISDIRECTORY(entryp->d_type) &&
+          !ls_specialdir(entryp->d_name))
+        {
+          fscmd_uart_puts("/");
+        }
+
+      fscmd_uart_puts("\n");
+    }
+  else
+    {
+      fscmd_uart_puts(" ");
+      fscmd_uart_puts(dirpath);
+      fscmd_uart_puts("\n");
+    }
+
+  return OK;
+#endif
 
   if (entryp != NULL)
     {
@@ -1087,10 +1113,6 @@ errout_with_nomemory:
 #ifndef CONFIG_NSH_DISABLE_LS
 int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 {
-  /* TEST: Print a marker to see if our code is running */
-  nsh_output(vtbl, "[LS_START]");
-  
-  irqstate_t flags = RP2040_FS_LOCK();  /* Disable interrupts for SMP */
   struct stat st;
   FAR const char *relpath;
   unsigned int lsflags = 0;
@@ -1158,17 +1180,12 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
 
   /* Get the fullpath to the directory */
 
-  /* LS DEBUG: Use existing diagnostic marker system */
-  nsh_output(vtbl, "LS_MARKER_1");
-  
   fullpath = nsh_getfullpath(vtbl, relpath);
   if (fullpath == NULL)
     {
       nsh_error(vtbl, g_fmtcmdoutofmemory, argv[0]);
       return ERROR;
     }
-
-  nsh_output(vtbl, "LS_MARKER_2");
 
   /* Trim any trailing '/' characters */
 
@@ -1179,25 +1196,22 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
       len--;
     }
 
-  /* See if it is a single file */
-
 #ifdef CONFIG_ARCH_CHIP_RP2040
-  /* RP2040 dual-core bring-up: avoid the upfront stat() path first, because
-   * inode-lock contention there is a frequent source of interactive stalls.
-   * Try directory traversal directly and only fall back to stat() if this is
-   * not a directory-like path.
+  /* RP2040 SMP workaround: stat() can block under contention. Try real
+   * directory traversal first, then fall back to stat() only if needed.
    */
 
-  nsh_output(vtbl, "%s:\n", fullpath);
-  nsh_output(vtbl, "LS_MARKER_3");
+  fscmdprogress('6');  /* RP2040 directory-first path */
+  fscmdprogress('7');  /* before foreach_direntry */
   ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_handler,
                              (FAR void *)((uintptr_t)lsflags));
-  nsh_output(vtbl, "LS_MARKER_4");
+  fscmdprogress('8');  /* after foreach_direntry */
 
   if (ret == OK)
     {
       if ((lsflags & LSFLAGS_RECURSIVE) != 0)
         {
+          fscmdprogress('9');  /* before recursive foreach */
           ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_recursive,
                                      (FAR void *)((uintptr_t)lsflags));
         }
@@ -1206,68 +1220,19 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
       return ret;
     }
 
-  /* If traversal failed under contention, fail fast to keep the shell alive.
-   * If it is likely not a directory, continue with the existing stat/single
-   * file handling below.
-   */
-
-  if (ret == -EAGAIN)
-    {
-      fscmdprogress('S');
-      fscmdprogress('E');
-      nsh_error(vtbl, g_fmtcmdfailed, argv[0], "readdir", EAGAIN);
-      nsh_freefullpath(fullpath);
-      return ERROR;
-    }
+  fscmdprogress('f');  /* fallback to stat path */
 #endif
 
-  for (int tries = 0; ; tries++)
-    {
-      ret = stat(fullpath, &st);
-      if (ret == 0)
-        {
-          break;
-        }
+  /* See if it is a single file */
 
-#ifdef CONFIG_ARCH_CHIP_RP2040
-  if ((errno == EAGAIN || errno == EINTR) && tries < 2)
-        {
-          fscmdprogress('S');
-          fscmdprogress('A');
-          usleep(1000);
-          continue;
-        }
-#endif
-      break;
-    }
+  fscmdprogress('1');  /* cmd_ls enter */
+  fscmdprogress('2');  /* before stat */
+  ret = stat(fullpath, &st);
+  fscmdprogress('3');  /* after stat */
 
   if (ret < 0)
     {
-#ifdef CONFIG_ARCH_CHIP_RP2040
-      if (errno == EAGAIN)
-        {
-          /* RP2040 dual-core bring-up: inode lock contention can make the
-           * upfront stat() path appear hung. Fall back to direct directory
-           * traversal so plain `ls` remains interactive.
-           */
-
-          nsh_output(vtbl, "%s:\n", fullpath);
-          ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_handler,
-                                     (FAR void *)((uintptr_t)lsflags));
-
-          if (ret == OK && (lsflags & LSFLAGS_RECURSIVE) != 0)
-            {
-              ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_recursive,
-                                         (FAR void *)((uintptr_t)lsflags));
-            }
-
-          if (ret == OK)
-            {
-              nsh_freefullpath(fullpath);
-              return OK;
-            }
-        }
-#endif
+      fscmdprogress('4');  /* stat failed */
       fscmdprogress('S');
       fscmdprogress('E');
       nsh_error(vtbl, g_fmtcmdfailed, argv[0], "stat", NSH_ERRNO);
@@ -1275,6 +1240,7 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
     }
   else if (!S_ISDIR(st.st_mode))
     {
+      fscmdprogress('5');  /* single-file ls path */
       /* Pass a null dirent to ls_handler to signify that this is a single
        * file
        */
@@ -1284,29 +1250,19 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
     }
   else
     {
+      fscmdprogress('6');  /* directory ls path */
       /* List the directory contents */
 
       nsh_output(vtbl, "%s:\n", fullpath);
 
-      for (int tries = 0; ; tries++)
-        {
-          ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_handler,
-                                     (FAR void *)((uintptr_t)lsflags));
-
-#ifdef CONFIG_ARCH_CHIP_RP2040
-          if ((ret == -EAGAIN || ret == -EINTR) && tries < 2)
-            {
-              fscmdprogress('S');
-              fscmdprogress('B');
-              usleep(1000);
-              continue;
-            }
-#endif
-          break;
-        }
+      fscmdprogress('7');  /* before foreach_direntry */
+      ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_handler,
+                                 (FAR void *)((uintptr_t)lsflags));
+      fscmdprogress('8');  /* after foreach_direntry */
 
       if (ret == OK && (lsflags & LSFLAGS_RECURSIVE) != 0)
         {
+          fscmdprogress('9');  /* before recursive foreach */
           /* Then recurse to list each directory within the directory */
 
           ret = nsh_foreach_direntry(vtbl, "ls", fullpath, ls_recursive,
@@ -1315,7 +1271,6 @@ int cmd_ls(FAR struct nsh_vtbl_s *vtbl, int argc, char **argv)
     }
 
   nsh_freefullpath(fullpath);
-  RP2040_FS_UNLOCK(flags);  /* Restore interrupts */
   return ret;
 }
 #endif

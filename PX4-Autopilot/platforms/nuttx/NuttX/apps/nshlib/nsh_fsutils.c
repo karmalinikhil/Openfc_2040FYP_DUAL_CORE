@@ -33,9 +33,17 @@
 #include <fcntl.h>
 #include <dirent.h>
 #include <assert.h>
+#include <errno.h>
 
 #include "nsh.h"
 #include "nsh_console.h"
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+extern void arm_lowputc(char ch);
+#  define fsutilprogress(c) arm_lowputc(c)
+#else
+#  define fsutilprogress(c)
+#endif
 
 /****************************************************************************
  * Public Functions
@@ -365,12 +373,16 @@ int nsh_foreach_direntry(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
 {
   DIR *dirp;
   int ret = OK;
+  bool first_read = true;
+  int null_retries = 0;
 
   /* Open the directory */
 
+  fsutilprogress('o');  /* before opendir */
   dirp = opendir(dirpath);
   if (dirp == NULL)
     {
+      fsutilprogress('p');  /* opendir failed */
       /* Failed to open the directory */
 
 #if defined(CONFIG_NSH_PROC_MOUNTPOINT)
@@ -387,11 +399,61 @@ int nsh_foreach_direntry(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
       return ERROR;
     }
 
+  fsutilprogress('O');  /* opendir succeeded */
+
   /* Read each directory entry */
 
   for (; ; )
     {
+      if (first_read)
+        {
+          fsutilprogress('r');  /* before first readdir */
+        }
+
+      errno = 0;
       FAR struct dirent *entryp = readdir(dirp);
+
+#ifdef CONFIG_ARCH_CHIP_RP2040
+      if (entryp == NULL && (errno == EAGAIN || errno == EINTR) &&
+          null_retries < 32)
+        {
+          null_retries++;
+          fsutilprogress('t');
+          continue;
+        }
+#endif
+
+      if (first_read)
+        {
+          fsutilprogress(entryp == NULL ? 'z' : 'R');
+#ifdef CONFIG_ARCH_CHIP_RP2040
+          if (entryp == NULL)
+            {
+              if (errno == 0)
+                {
+                  fsutilprogress('0');
+                }
+              else if (errno == EAGAIN)
+                {
+                  fsutilprogress('A');
+                }
+              else if (errno == EINTR)
+                {
+                  fsutilprogress('I');
+                }
+              else if (errno == ENOENT)
+                {
+                  fsutilprogress('N');
+                }
+              else
+                {
+                  fsutilprogress('E');
+                }
+            }
+#endif
+          first_read = false;
+        }
+
       if (entryp == NULL)
         {
           /* Finished with this directory */
@@ -410,7 +472,9 @@ int nsh_foreach_direntry(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
         }
     }
 
+  fsutilprogress('c');
   closedir(dirp);
+  fsutilprogress('C');
   return ret;
 }
 #endif

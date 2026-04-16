@@ -26,6 +26,13 @@
 #include <errno.h>
 #include <unistd.h>
 
+#ifdef CONFIG_ARCH_CHIP_RP2040
+extern void arm_lowputc(char ch);
+#  define readdirprogress(c) arm_lowputc((char)(c))
+#else
+#  define readdirprogress(c)
+#endif
+
 /****************************************************************************
  * Private Functions
  ****************************************************************************/
@@ -65,7 +72,47 @@ FAR struct dirent *readdir(DIR *dirp)
       return NULL;
     }
 
+  readdirprogress('g');
   ret = read(dirp->fd, &dirp->entry, sizeof(struct dirent));
+  if (ret < 0)
+    {
+      readdirprogress('h');
+#ifdef CONFIG_ARCH_CHIP_RP2040
+      if (errno == EAGAIN)
+        {
+          readdirprogress('A');
+        }
+      else if (errno == EINTR)
+        {
+          readdirprogress('I');
+        }
+      else if (errno == ENOENT)
+        {
+          readdirprogress('N');
+        }
+      else if (errno == EBADF)
+        {
+          readdirprogress('B');
+        }
+      else if (errno == EIO)
+        {
+          readdirprogress('O');
+        }
+      else
+        {
+          readdirprogress('E');
+        }
+#endif
+    }
+  else if (ret == 0)
+    {
+      readdirprogress('j');
+    }
+  else
+    {
+      readdirprogress('J');
+    }
+
   if (ret <= 0)
     {
       return NULL;

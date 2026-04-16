@@ -440,6 +440,18 @@ int files_allocate(FAR struct inode *inode, int oflags, off_t pos,
 
 int dir_allocate(FAR struct file *filep, FAR const char *relpath);
 
+/****************************************************************************
+ * Name: dir_readentry
+ *
+ * Description:
+ *   Internal helper to read one directory entry from an open directory
+ *   file descriptor. Uses the directory stream root inode in f_priv.
+ *
+ ****************************************************************************/
+
+ssize_t dir_readentry(FAR struct file *filep, FAR char *buffer,
+                      size_t buflen);
+
 #undef EXTERN
 #if defined(__cplusplus)
 }

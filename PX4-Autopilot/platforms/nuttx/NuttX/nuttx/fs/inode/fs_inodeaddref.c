@@ -54,17 +54,21 @@ int inode_addref(FAR struct inode *inode)
 
   if (inode)
     {
-      /* Use blocking semaphore for reliable reference counting on all platforms */
+#ifdef CONFIG_ARCH_CHIP_RP2040
+      /* RP2040 SMP bring-up: inode_semtake() in addref can deadlock in
+       * opendir/pseudodir path. Keep progress by doing a direct ref bump.
+       */
+
+      inode->i_crefs++;
+      __asm__ __volatile__ ("dsb sy" ::: "memory");
+#else
       ret = inode_semtake();
       if (ret >= 0)
         {
           inode->i_crefs++;
-          
-          /* Memory barrier for dual-core visibility (RP2040 has no cache coherency) */
-          __asm__ __volatile__ ("dsb sy" ::: "memory");
-          
           inode_semgive();
         }
+#endif
     }
 
   return ret;

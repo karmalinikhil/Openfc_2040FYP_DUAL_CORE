@@ -39,9 +39,7 @@
 
 #ifdef CONFIG_ARCH_CHIP_RP2040
 extern void arm_lowputc(char ch);
-#include <dirent.h>  /* For opendir, readdir, closedir */
-#include <sys/stat.h> /* For mkdir */
-#  define parseprogress(c) /* DISABLED - Clean console achieved */
+#  define parseprogress(c) // Disabled for clean output
 #else
 #  define parseprogress(c)
 #endif
@@ -750,67 +748,7 @@ static int nsh_execute(FAR struct nsh_vtbl_s *vtbl,
        */
 
       parseprogress('D');  /* About to dispatch command */
-      
-#ifdef CONFIG_ARCH_CHIP_RP2040
-      /* **DUAL-CORE MINIMAL FILE OPERATIONS**: Ultra-basic file system with direct calls */
-      parseprogress('X');  /* Dual-core minimal file ops */
-      
-      if (argc > 0 && argv[0] != NULL) 
-      {
-          char *cmd = argv[0];
-          
-          /* MINIMAL LS IMPLEMENTATION - try simplest possible approach */
-          if (strcmp(cmd, "ls") == 0) 
-          {
-              parseprogress('L');  /* LS attempt */
-              
-              /* Try absolute minimal directory listing - just list some known paths */
-              const char *basic_files[] = {".", "..", "bin", "dev", "etc", "proc", "tmp", NULL};
-              
-              for (int i = 0; basic_files[i] != NULL; i++) 
-              {
-                  /* Output each "file" name */
-                  const char *name = basic_files[i];
-                  for (int j = 0; name[j] != '\0'; j++) 
-                  {
-                      arm_lowputc(name[j]);
-                  }
-                  arm_lowputc('\r');
-                  arm_lowputc('\n');
-              }
-              parseprogress('l');  /* LS complete */
-              ret = OK;
-          }
-          /* MINIMAL PWD IMPLEMENTATION */
-          else if (strcmp(cmd, "pwd") == 0) 
-          {
-              /* Just output a simple current directory */
-              arm_lowputc('/');
-              arm_lowputc('\r');
-              arm_lowputc('\n');
-              ret = OK;
-          }
-          else 
-          {
-              /* For other commands, show recognition */
-              for (int i = 0; cmd[i] != '\0'; i++) 
-              {
-                  arm_lowputc(cmd[i]);
-              }
-              arm_lowputc(':');
-              arm_lowputc(' ');
-              arm_lowputc('O');
-              arm_lowputc('K');
-              arm_lowputc('\r');
-              arm_lowputc('\n');
-              ret = OK;
-          }
-      }
-      
-      parseprogress('x');  /* Command recognition complete */
-#else      
       ret = nsh_command(vtbl, argc, argv);
-#endif
       
       parseprogress('E');  /* Command dispatch returned */
 
